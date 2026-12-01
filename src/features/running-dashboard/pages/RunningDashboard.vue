@@ -23,6 +23,16 @@
       </div>
 
       <section class="dashboard-panel wide-panel">
+        <div class="panel-heading"><div><h2>全马 {{ formatRaceTime(marathonTarget.targetMinutes) }} · 建议跑量</h2><p>按目标时间反推赛前 3 个月月均跑量（样本为本人 8 场全马，r ≈ -0.83；当前{{ modeName[mode] }}口径回归：完赛时间(分) ≈ {{ targetReg.intercept }} − {{ targetReg.slope.toFixed(2) }} × 月均公里数）。稳妥执行（纯路跑口径）：月均 {{ marathonTarget.safeMonthly[0] }}–{{ marathonTarget.safeMonthly[1] }} 公里、峰值月 {{ marathonTarget.peakMonthly }} 公里以上、每月 1–2 次 {{ marathonTarget.longRunKm }} 公里以上长距离；跑量不足的典型风险是 35 公里后崩盘。</p></div></div>
+        <div class="metric-grid target-grid" aria-label="全马目标建议跑量">
+          <div class="metric-item metric-item-current"><span>所需月均跑量</span><strong>{{ targetMonthly }}</strong><small>公里 / 月 · 赛前 3 月{{ modeName[mode] }}口径</small></div>
+          <div class="metric-item"><span>最近 3 月月均</span><strong>{{ recentAvg.toFixed(1) }}</strong><small>公里 · {{ labelOf(recentMonths[0]) }} 至 {{ labelOf(recentMonths[2]) }}</small></div>
+          <div class="metric-item"><span>距门槛差距</span><strong :class="targetGap >= 0 ? 'trend-down' : 'trend-up'">{{ signed(targetGap) }}</strong><small>公里 / 月<template v-if="targetGap >= 0"> · 已达标</template></small></div>
+          <div class="metric-item"><span>按当前跑量预测</span><strong>{{ formatRaceTime(predictedTime) }}</strong><small>全马完赛 · 回归外推</small></div>
+        </div>
+      </section>
+
+      <section class="dashboard-panel wide-panel">
         <div class="panel-heading"><div><h2>月度距离趋势</h2><p>横轴为月份，纵轴为月跑量；点击节点查看当月完整数据。</p></div></div>
         <div class="chart-shell"><svg :viewBox="`0 0 ${distanceChart.W} ${distanceChart.H}`" role="img" aria-label="月度距离趋势图">
           <g class="chart-grid-lines"><line v-for="tick in distanceChart.ticks" :key="tick.value" :x1="distanceChart.L" :x2="distanceChart.W-distanceChart.R" :y1="tick.y" :y2="tick.y" /><line v-for="tick in distanceChart.xTicks" :key="`g${tick.label}`" :x1="tick.x" :x2="tick.x" :y1="distanceChart.T" :y2="distanceChart.H-distanceChart.B" /></g>
@@ -43,6 +53,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { monthlyRunning } from '../data/monthlyRunning.js'
+import { marathonTarget } from '../data/marathonTarget.js'
 
 const mode = ref('plain')
 const selected = ref(null)
@@ -63,6 +74,15 @@ const prior = computed(() => records.value.at(-2))
 const lastYear = computed(() => records.value.find((item) => item.year === latest.value.year - 1 && item.month === latest.value.month))
 const monthChange = computed(() => ({ distance: latest.value.distance - prior.value.distance }))
 const yearChange = computed(() => ({ distance: latest.value.distance - lastYear.value.distance }))
+
+const modeName = { plain: '仅跑步', all: '含越野' }
+const formatRaceTime = (minutes) => `${Math.floor(minutes / 60)}:${String(Math.round(minutes % 60)).padStart(2, '0')}`
+const targetReg = computed(() => marathonTarget.regressions[mode.value])
+const targetMonthly = computed(() => Math.ceil((targetReg.value.intercept - marathonTarget.targetMinutes) / targetReg.value.slope))
+const recentMonths = computed(() => records.value.slice(-3))
+const recentAvg = computed(() => recentMonths.value.reduce((sum, r) => sum + r.distance, 0) / recentMonths.value.length)
+const targetGap = computed(() => recentAvg.value - targetMonthly.value)
+const predictedTime = computed(() => targetReg.value.intercept - targetReg.value.slope * recentAvg.value)
 
 const distanceChart = computed(() => {
   const W = 1080, H = 330, L = 52, R = 24, T = 26, B = 48
@@ -123,6 +143,7 @@ const comparison = computed(() => {
 .metric-item { display: flex; flex-direction: column; padding: 18px 20px; }
 .metric-item-current { background: linear-gradient(135deg, var(--primary-soft), var(--surface)); border-color: color-mix(in srgb, var(--primary) 24%, var(--line)); }
 .metric-item span, .metric-item small { color: var(--muted); font-size: .88rem; }.metric-item strong { margin-top: 4px; color: var(--text); font-size: 1.75rem; }.metric-item small { margin-top: 5px; }.trend-down { color: var(--accent) !important; }.trend-up { color: var(--danger) !important; }
+.target-grid { margin: 14px 0 4px; }
 .dashboard-panel { margin-top: 20px; }.wide-panel .panel-heading { align-items: flex-start; }.chart-shell { overflow-x: auto; }.chart-shell svg { display: block; min-width: 520px; width: 100%; }.chart-grid-lines line { stroke: var(--line); stroke-dasharray: 3 4; }.monthly-distance-bar { fill: var(--primary); opacity: .7; cursor: pointer; }.monthly-distance-bar:hover { opacity: 1; }.chart-tip { pointer-events: none; }.chart-tip rect { fill: rgba(15,23,42,.92); }.chart-tip text { fill: #fff; font-size: 11px; }.year-chart-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }.year-chart { border: 1px solid var(--line); border-radius: 12px; padding: 14px; }.year-chart h3 { margin: 0 0 10px; font-size: 1rem; }.year-chart h3 small { color: var(--muted); font-weight: 500; }.year-chart .chart-shell svg { min-width: 300px; }.distance-bar { fill: var(--primary); opacity: .7; cursor: pointer; }.distance-bar.is-max { fill: var(--danger); opacity: 1; }.distance-bar.is-min { fill: var(--accent); opacity: 1; }.table-shell { overflow-x: auto; }.comparison-table { width: 100%; min-width: 720px; border-collapse: collapse; font-variant-numeric: tabular-nums; }.comparison-table th, .comparison-table td { min-width: 150px; padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: center; }.comparison-table thead th { color: var(--muted); font-size: .84rem; }.comparison-table th:first-child { min-width: 72px; text-align: left; color: var(--text); }.comparison-table td { color: var(--muted); }.comparison-table td strong { display: block; color: var(--text); font-size: 1rem; }.comparison-table td strong small { font-size: .7rem; font-weight: 600; }.comparison-table td span { display: block; margin-top: 3px; font-size: .76rem; }.comparison-table td.comparison-max { color: var(--danger); background: rgba(185,28,28,.14); }.comparison-table td.comparison-max strong { color: var(--danger); }.comparison-table td.comparison-min { color: var(--accent); background: rgba(15,118,110,.14); }.comparison-table td.comparison-min strong { color: var(--accent); }.comparison-table td.is-latest { box-shadow: inset 0 0 0 2px var(--primary); }
 @media (max-width: 760px) { .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }.metric-item { padding: 15px; }.metric-item strong { font-size: 1.45rem; }.year-chart-grid { grid-template-columns: 1fr; } }
 </style>
