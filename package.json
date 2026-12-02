@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "epubjs": "^0.3.93",
     "three": "^0.185.1",
     "vue": "^3.4.0",
     "vue-router": "^4.2.0"
