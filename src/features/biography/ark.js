@@ -1,6 +1,8 @@
 // 大模型接口调用：输入人名，返回纯文本年谱
-// 请求经由 Vite 代理 /ark-api 转发（DeepSeek 优先，回退火山方舟），鉴权头在服务端注入，前端不接触密钥
+// 通道级联：存了直连 Key 先直连官方接口（线上可用），失败退 Vite 代理 /ark-api（DeepSeek 优先，回退火山方舟），
+// 代理模式下鉴权头在服务端注入，前端不接触密钥
 import { chatCompletion } from '../../lib/llm.js'
+import { directChatCompletion, getStoredKey } from '../../lib/llmDirect.js'
 
 const SYSTEM_PROMPT = `你是一位严谨的中国史人物年谱整理助手，依据「百度百科」（baike.baidu.com）人物词条进行整理。用户输入一个人名，你按下面固定的纯文本格式整理其生平。只输出这几行纯文本，不要输出 markdown、代码块、标题或任何额外说明。
 
@@ -116,16 +118,26 @@ export async function fetchBiography(name) {
   let modelError = ''
   let normalized = ''
   let rawOutput = ''
+  let aiChannel = ''
   try {
-    const content = await chatCompletion({
-      system: SYSTEM_PROMPT,
-      user,
-      temperature: 0.1,
-      maxTokens: 1500
-    })
+    const opts = { system: SYSTEM_PROMPT, user, temperature: 0.1, maxTokens: 1500 }
+    // 通道级联：存了直连 Key 先直连（线上无代理时也能用），失败退开发代理
+    let content = ''
+    if (getStoredKey()) {
+      try {
+        content = await directChatCompletion(opts)
+        aiChannel = 'direct'
+      } catch (e) {
+        console.warn(`[biography] 直连调用失败，退回代理: ${e.message}`)
+      }
+    }
+    if (!content) {
+      content = await chatCompletion(opts)
+      aiChannel = 'proxy'
+    }
     rawOutput = content
     normalized = normalize(content, { alive })
-    console.log(`[biography] 模型输出完成: ${content.length} 字符 → 规范化后 ${normalized.split('\n').length} 行，检索错误: ${searchError || '无'}${alive ? '，⚠ 在世兜底已启用' : ''}`)
+    console.log(`[biography] 模型输出完成（通道 ${aiChannel}）: ${content.length} 字符 → 规范化后 ${normalized.split('\n').length} 行，检索错误: ${searchError || '无'}${alive ? '，⚠ 在世兜底已启用' : ''}`)
   } catch (e) {
     modelError = e.message || String(e)
     console.warn(`[biography] 模型调用失败（检索数据仍可用）: ${modelError}`)
@@ -135,6 +147,7 @@ export async function fetchBiography(name) {
     sources: context,
     searchError,
     modelError,
+    aiChannel,
     // 调试面板用：原始检索 JSON、喂给模型的完整 prompt、模型原始输出
     debug: {
       api: rawApi,
