@@ -3,7 +3,7 @@ export default {
   title: '炉石传说·开包进度',
   emoji: '📦',
   description: '「黑暗帝国的统治」还没开到的卡按职业整理，开到一张划掉一张，总进度自动更新。',
-  order: 5,
+  order: 8,
   routes: [
     {
       path: '/hearthstone-packs',

@@ -4,7 +4,7 @@ export default {
   emoji: '🫏',
   description:
     '当一回磨坊小掌柜：添谷物、鞭策蒙眼驴拉磨赶面粉订单。驴有体力也有脾气，抽狠了会尥蹶子罢工，没力气就趴窝——胡萝卜和摸摸头都得安排上，限时磨面赚钱买升级。',
-  order: 5,
+  order: 7,
   routes: [
     {
       path: '/donkeymill',

@@ -5,7 +5,7 @@ export default {
   emoji: '🧩',
   description:
     '经典凹凸咬口拼图：选预设画、随机生成新画或上传自己的照片，切成 3×3 到 6×6 的碎片拖回原位，支持原图预览、提示底图、计时步数与各难度最佳纪录。',
-  order: 5,
+  order: 9,
   routes: [
     {
       path: '/jigsaw',
