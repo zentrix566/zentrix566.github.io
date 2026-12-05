@@ -193,6 +193,23 @@ h3 {
   padding: 24px 20px;
 }
 
+/* 页脚友情链接 */
+.site-footer .friend-links {
+  margin: 4px 0 0;
+}
+.site-footer .friend-links .friend-sep {
+  margin: 0 6px;
+  color: var(--border, #d4d9e0);
+}
+.site-footer .friend-links a {
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.site-footer .friend-links a:hover {
+  color: var(--primary);
+}
+
 /* ============================================================
    页面标题区
    ============================================================ */

@@ -363,3 +363,69 @@
     flex-direction: column;
   }
 }
+
+/* AI Key 小按钮：默认素色，已配置时蓝色描边提示 */
+.biography-search .biography-key-btn {
+  background: var(--surface, #fff);
+  border: 1px solid var(--line, rgba(128, 128, 128, 0.22));
+  color: var(--muted);
+  padding: 10px 16px;
+}
+
+.biography-search .biography-key-btn.is-on {
+  border-color: rgba(37, 99, 235, 0.45);
+  color: var(--primary, #2563eb);
+}
+
+/* AI Key 迷你弹窗 */
+.biography-key-mask {
+  align-items: center;
+  backdrop-filter: blur(2px);
+  background: rgba(15, 23, 42, 0.45);
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  padding: 20px;
+  position: fixed;
+  z-index: 60;
+}
+
+.biography-key-modal {
+  background: var(--surface, #fff);
+  border-radius: 12px;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
+  max-width: 420px;
+  padding: 24px;
+  width: 100%;
+}
+
+.biography-key-modal h3 {
+  margin: 0;
+}
+
+.biography-key-hint {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 10px 0 14px;
+}
+
+.biography-key-row {
+  display: flex;
+  gap: 10px;
+}
+
+.biography-key-row input {
+  background: var(--surface, #fff);
+  border: 1px solid var(--line, rgba(128, 128, 128, 0.22));
+  border-radius: 8px;
+  flex: 1;
+  min-height: 40px;
+  padding: 8px 12px;
+}
+
+.biography-key-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 14px;
+}

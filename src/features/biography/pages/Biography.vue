@@ -19,6 +19,13 @@
         <button type="submit" class="button" :disabled="loading || !name.trim()">
           {{ loading ? '查询中…' : '查询' }}
         </button>
+        <button
+          type="button"
+          class="button biography-key-btn"
+          :class="{ 'is-on': hasKey }"
+          :title="hasKey ? '已配置 AI 直连 Key，点击管理' : '配置 AI 直连 Key，线上也能用 AI'"
+          @click="openKeyModal"
+        >🔑 {{ hasKey ? 'Key 已配置' : 'AI Key' }}</button>
       </form>
 
       <div v-if="!loading && recentNames.length" class="biography-recent">
@@ -58,6 +65,7 @@
                 · 本地缓存（{{ formatTime(cachedAt) }}）
                 <button type="button" class="biography-refresh-btn" @click="onSearch(true)">重新查询</button>
               </span>
+              <span v-if="aiChannel" class="biography-cache-hint">· AI：{{ aiChannelLabel }}</span>
             </span>
             <button type="button" class="button biography-copy-btn" @click="copyResult">
               {{ copied ? '已复制 ✓' : '复制全文' }}
@@ -107,12 +115,32 @@
         内容由大模型基于实时检索整理，重要史实请以权威史料为准。
       </p>
     </div>
+
+    <!-- AI Key 迷你弹窗 -->
+    <div v-if="showKeyModal" class="biography-key-mask" @click.self="showKeyModal = false">
+      <div class="biography-key-modal">
+        <h3>🔑 AI 直连 Key</h3>
+        <p class="biography-key-hint">
+          粘贴 DeepSeek Key（sk-…），保存后本地与线上均优先直连官方接口；
+          Key 仅存本机浏览器 localStorage，不进代码仓库与构建产物。
+        </p>
+        <div class="biography-key-row">
+          <input v-model="keyInput" type="password" placeholder="sk-…" @keydown.enter="saveKey">
+          <button type="button" class="button" @click="saveKey">保存</button>
+        </div>
+        <div class="biography-key-actions">
+          <button v-if="hasKey" type="button" class="button" @click="clearKey">清除已存 Key</button>
+          <button type="button" class="button" @click="showKeyModal = false">关闭</button>
+        </div>
+      </div>
+    </div>
   </section>
 </template>
 
 <script setup>
 import { ref, computed, nextTick, watch, onMounted } from 'vue'
 import { fetchBiography } from '../ark.js'
+import { getStoredKey, setStoredKey } from '../../../lib/llmDirect.js'
 import { useBiographyCache, normalizeKey } from '../composables/useBiographyCache.js'
 import '../biography.css'
 
@@ -134,6 +162,30 @@ const debugText = computed(() => (debug.value ? JSON.stringify(debug.value, null
 const fromCache = ref(false)
 const cachedAt = ref(null)
 const recentNames = ref([])
+
+// —— AI 直连 Key（存本机浏览器，线上也能直连） ——
+const hasKey = ref(!!getStoredKey())
+const keyInput = ref('')
+const showKeyModal = ref(false)
+const aiChannel = ref('') // 本次结果用的 AI 通道：direct | proxy（缓存命中时为空）
+const aiChannelLabel = computed(() => ({ direct: '直连 Key', proxy: '开发代理' })[aiChannel.value] || '')
+
+function openKeyModal() {
+  keyInput.value = ''
+  showKeyModal.value = true
+}
+
+function saveKey() {
+  setStoredKey(keyInput.value)
+  keyInput.value = ''
+  hasKey.value = !!getStoredKey()
+  showKeyModal.value = false
+}
+
+function clearKey() {
+  setStoredKey('')
+  hasKey.value = false
+}
 
 function refreshRecent() {
   recentNames.value = cache.recent(8)
@@ -164,6 +216,7 @@ function resetResultState() {
   debugOpen.value = false
   fromCache.value = false
   cachedAt.value = null
+  aiChannel.value = ''
 }
 
 async function onSearch(force = false) {
@@ -190,6 +243,7 @@ async function onSearch(force = false) {
     searchError.value = data.searchError || ''
     modelError.value = data.modelError || ''
     debug.value = data.debug || null
+    aiChannel.value = data.aiChannel || ''
     fromCache.value = false
     // 默认展开，方便用户一眼看到依据
     sourcesOpen.value = sources.value.length > 0
