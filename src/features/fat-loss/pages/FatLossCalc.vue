@@ -179,8 +179,8 @@
             <input v-model.number="climbM" type="number" inputmode="numeric" min="0" max="9000" placeholder="如 100">
           </label>
           <label v-if="mode === 'run'" class="field">
-            强度
-            <select v-model="intensityKey">
+            强度{{ paceMinPerKm !== null && !userPickedIntensity ? '（按配速自动）' : '' }}
+            <select v-model="intensityKey" @change="userPickedIntensity = true">
               <option v-for="i in INTENSITIES" :key="i.key" :value="i.key">{{ i.label }}</option>
             </select>
           </label>
@@ -191,7 +191,7 @@
         </div>
         <template v-if="runReady">
           <p class="form-hint intensity-hint">
-            {{ mode === 'walk' ? '散步口径' : '当前强度' }}：{{ bd.intensity.hint }}；总消耗 ≈ {{ round(bd.totalKcal) }} kcal<template v-if="climbKcal > 0">（其中爬升 ≈ {{ round(climbKcal) }} kcal）</template><template v-if="fatCompareMin !== null">；这些脂肪 ≈ 跑步 {{ round(fatCompareMin) }} 分钟的量</template>。
+            {{ mode === 'walk' ? '散步口径' : '当前强度' }}：{{ bd.intensity.hint }}<template v-if="paceMinPerKm !== null && mode === 'run'">；配速 {{ paceText(paceMinPerKm) }}/km</template>；总消耗 ≈ {{ round(bd.totalKcal) }} kcal ＝ {{ f1(effDistance) }} km × 每公里 ≈ {{ round(kcalPerKmNow) }} kcal<template v-if="climbKcal > 0"> + 爬升 ≈ {{ round(climbKcal) }} kcal</template><template v-if="!isPos(runDist)">（距离按 {{ mode === 'walk' ? 13.5 : 7 }} 分/km 由用时折算）</template><template v-if="fatCompareMin !== null">；这些脂肪 ≈ 跑步 {{ round(fatCompareMin) }} 分钟的量</template>。
           </p>
           <div class="run-viz">
             <div class="donut-side">
@@ -265,7 +265,7 @@
             {{ bd.sweatClamped ? '注意：实测比拆解还轻，多半是秤误差或强度档位选低了。' : (mode === 'walk' ? '散步基本不出汗，实测掉秤优先；脂肪那一行才是真减掉的。' : '填用时或实测掉秤更准；脂肪那一行才是真减掉的。') }}
           </p>
         </template>
-        <p v-else class="form-hint">填{{ mode === 'walk' ? '用时' : '距离' }}即出拆解；有跑前跑后体重就填实测掉秤，最准。</p>
+        <p v-else class="form-hint">填距离或用时任一个即出拆解（只填用时按 {{ mode === 'walk' ? 13.5 : 7 }} 分/km 折算距离）；有跑前跑后体重就填实测掉秤，最准。</p>
       </article>
 
       <!-- 四、体重趋势 → 真实热量缺口 -->
@@ -336,7 +336,7 @@
 import { computed, ref, watch } from 'vue'
 import {
   ACTIVITY_LEVELS, INTENSITIES, KCAL_PER_JIN, KCAL_PER_M_CLIMB,
-  KCAL_PER_KM_PER_KG, DEFAULT_PACE_MIN_PER_KM, WALK_PACE_MIN_PER_KM,
+  KCAL_PER_KM_PER_KG, WALK_KCAL_PER_KM_PER_KG, DEFAULT_PACE_MIN_PER_KM, WALK_PACE_MIN_PER_KM,
   bmr, roughNaturalBurn, bmi, bmiCategory, standardWeight, activityBreakdown, trendDeficit, runDailyAvg, goalPlan
 } from '../utils/energy.js'
 import { knowledgeItems } from '../data/knowledge.js'
@@ -423,7 +423,7 @@ const isPos = (n) => Number.isFinite(n) && n > 0
 const has = (n) => Number.isFinite(n) && n >= 0
 
 const weightReady = computed(() => isPos(weightJin.value))
-const weightKg = computed(() => weightJin.value / 2)
+const weightKg = computed(() => (Number.isFinite(weightJin.value) ? weightJin.value / 2 : 0))
 const activeLevel = computed(() => ACTIVITY_LEVELS.find((a) => a.key === activityKey.value) ?? ACTIVITY_LEVELS[1])
 const bodyDetailReady = computed(() =>
   isPos(heightCm.value) && Number.isInteger(birthYear.value) && birthYear.value >= 1930 && birthYear.value <= currentYear - 5
@@ -508,15 +508,50 @@ const runMinutes = computed(() =>
   (has(runHours.value) ? runHours.value : 0) * 60 + (has(runMin.value) ? runMin.value : 0)
 )
 const climbKcal = computed(() => (has(climbM.value) ? KCAL_PER_M_CLIMB * climbM.value : 0))
+// 每公里消耗系数（随运动类型切换）：跑步 1.02、散步 0.93，均乘体重
+const kcalPerKmNow = computed(() => (mode.value === 'walk' ? WALK_KCAL_PER_KM_PER_KG : KCAL_PER_KM_PER_KG) * weightKg.value)
+// 配速（分/km）：距离和用时齐了才算得出来
+const paceMinPerKm = computed(() => (isPos(runDist.value) && runMinutes.value > 0 ? runMinutes.value / runDist.value : null))
+
+// 按配速自动选强度档（阈值来自燃脂区间表）：≤5:30 高强度、5:30–6:30 中等、6:30–7:30 轻松、更慢超轻松
+function paceBucketKey(pace) {
+  if (pace <= 5.5) return 'hard'
+  if (pace <= 6.5) return 'moderate'
+  if (pace <= 7.5) return 'easy'
+  return 'walk'
+}
+
+// 手动改过强度档就不再自动覆盖，改距离/用时后恢复自动联动
+const userPickedIntensity = ref(false)
+watch([paceMinPerKm, mode], () => {
+  if (mode.value !== 'run' || userPickedIntensity.value) return
+  const pace = paceMinPerKm.value
+  // 配速算不出来（缺距离或缺用时）时回默认轻松跑
+  intensityKey.value = pace !== null ? paceBucketKey(pace) : 'easy'
+})
+watch([runDist, runHours, runMin], () => {
+  userPickedIntensity.value = false
+})
+
+function paceText(pace) {
+  const min = Math.floor(pace)
+  let sec = Math.round((pace - min) * 60)
+  let minOut = min
+  if (sec === 60) {
+    minOut += 1
+    sec = 0
+  }
+  return `${minOut}'${String(sec).padStart(2, '0')}"`
+}
+// 距离或用时任填其一：没填距离时按时长折算（散步 13.5 分/km，跑步 7 分/km）
 const effDistance = computed(() => {
-  if (mode.value === 'walk' && !isPos(runDist.value) && runMinutes.value > 0) {
-    return runMinutes.value / WALK_PACE_MIN_PER_KM
+  if (isPos(runDist.value)) return runDist.value
+  if (runMinutes.value > 0) {
+    return runMinutes.value / (mode.value === 'walk' ? WALK_PACE_MIN_PER_KM : DEFAULT_PACE_MIN_PER_KM)
   }
   return runDist.value
 })
-const runReady = computed(() => weightReady.value && (mode.value === 'walk'
-  ? runMinutes.value > 0
-  : isPos(runDist.value)))
+const runReady = computed(() => weightReady.value && (isPos(runDist.value) || runMinutes.value > 0))
 
 const bd = computed(() => activityBreakdown({
   weightKg: weightKg.value,
